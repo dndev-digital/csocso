@@ -18,7 +18,7 @@ class ChampionshipMatch extends Model
 
     protected $table = 'matches';
 
-    /** @return array{played_at: string, goals1: string, goals2: string} */
+    /** @return array{played_at: 'immutable_date:Y-m-d', goals1: 'integer', goals2: 'integer'} */
     protected function casts(): array
     {
         return [
