@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Models;
 
+use App\Models\Championship;
 use App\Models\Player;
 use App\Models\Team;
 use App\PlayerRole;
@@ -48,6 +49,23 @@ class TeamTest extends TestCase
         $this->assertEqualsCanonicalizing(
             [PlayerRole::Goalkeeper->value, PlayerRole::Striker->value],
             $players->map(fn (Player $player): string => $player->toArray()['pivot']['role'])->all(),
+        );
+    }
+
+    #[Test]
+    public function a_team_can_retrieve_multiple_championships(): void
+    {
+        $team = Team::factory()->withPlayers()->create();
+        $firstChampionship = Championship::factory()->create();
+        $secondChampionship = Championship::factory()->create();
+        Championship::factory()->create();
+        $team->championships()->attach([$firstChampionship->id, $secondChampionship->id]);
+
+        $championships = $team->championships;
+
+        $this->assertEqualsCanonicalizing(
+            [$firstChampionship->id, $secondChampionship->id],
+            $championships->pluck('id')->all(),
         );
     }
 }

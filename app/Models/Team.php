@@ -23,4 +23,10 @@ class Team extends Model
             ->using(TeamPlayer::class)
             ->withPivot('role');
     }
+
+    /** @return BelongsToMany<Championship, $this> */
+    public function championships(): BelongsToMany
+    {
+        return $this->belongsToMany(Championship::class, 'championship_team');
+    }
 }
