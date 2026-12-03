@@ -1,5 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\Championship\DestroyChampionshipController;
+use App\Http\Controllers\Api\Championship\ListChampionshipsController;
+use App\Http\Controllers\Api\Championship\ShowChampionshipController;
+use App\Http\Controllers\Api\Championship\StoreChampionshipController;
+use App\Http\Controllers\Api\Championship\UpdateChampionshipController;
 use App\Http\Controllers\Api\Player\DestroyPlayerController;
 use App\Http\Controllers\Api\Player\ListPlayersController;
 use App\Http\Controllers\Api\Player\ShowPlayerController;
@@ -15,6 +20,12 @@ use Illuminate\Support\Facades\Route;
 Route::get('/health', fn () => response()->json(['status' => 'ok']));
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
+    Route::get('championships', ListChampionshipsController::class)->name('championships.index');
+    Route::post('championships', StoreChampionshipController::class)->name('championships.store');
+    Route::get('championships/{championship}', ShowChampionshipController::class)->name('championships.show');
+    Route::match(['put', 'patch'], 'championships/{championship}', UpdateChampionshipController::class)->name('championships.update');
+    Route::delete('championships/{championship}', DestroyChampionshipController::class)->name('championships.destroy');
+
     Route::get('teams', ListTeamsController::class)->name('teams.index');
     Route::post('teams', StoreTeamController::class)->name('teams.store');
     Route::get('teams/{team}', ShowTeamController::class)->name('teams.show');
