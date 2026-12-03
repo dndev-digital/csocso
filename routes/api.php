@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Championship\DestroyChampionshipController;
 use App\Http\Controllers\Api\Championship\ListChampionshipsController;
 use App\Http\Controllers\Api\Championship\ShowChampionshipController;
+use App\Http\Controllers\Api\Championship\ShowChampionshipStandingsController;
 use App\Http\Controllers\Api\Championship\StoreChampionshipController;
 use App\Http\Controllers\Api\Championship\UpdateChampionshipController;
 use App\Http\Controllers\Api\ChampionshipMatch\StoreMatchResultController;
@@ -25,6 +26,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
     Route::get('championships', ListChampionshipsController::class)->name('championships.index');
     Route::post('championships', StoreChampionshipController::class)->name('championships.store');
+    Route::get('championships/{championship}/standings', ShowChampionshipStandingsController::class)->name('championships.standings');
     Route::get('championships/{championship}', ShowChampionshipController::class)->name('championships.show');
     Route::match(['put', 'patch'], 'championships/{championship}', UpdateChampionshipController::class)->name('championships.update');
     Route::delete('championships/{championship}', DestroyChampionshipController::class)->name('championships.destroy');
