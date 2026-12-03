@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Models;
 
 use App\Models\Championship;
+use App\Models\ChampionshipMatch;
 use App\Models\Player;
 use App\Models\Team;
 use App\PlayerRole;
@@ -67,5 +68,25 @@ class TeamTest extends TestCase
             [$firstChampionship->id, $secondChampionship->id],
             $championships->pluck('id')->all(),
         );
+    }
+
+    #[Test]
+    public function a_team_can_retrieve_matches_in_either_position_without_unrelated_matches(): void
+    {
+        [$firstTeam, $middleTeam, $lastTeam] = Team::factory()->withPlayers()->count(3)->create()->all();
+        $championship = Championship::factory()->create();
+        $championship->teams()->attach([$firstTeam->id, $middleTeam->id, $lastTeam->id]);
+        $firstMatch = ChampionshipMatch::factory()->for($championship)->create([
+            'team1_id' => $firstTeam->id, 'team2_id' => $middleTeam->id,
+        ]);
+        $secondMatch = ChampionshipMatch::factory()->for($championship)->create([
+            'team1_id' => $middleTeam->id, 'team2_id' => $lastTeam->id,
+        ]);
+        ChampionshipMatch::factory()->for($championship)->create([
+            'team1_id' => $firstTeam->id, 'team2_id' => $lastTeam->id,
+        ]);
+
+        $this->assertSame([$secondMatch->id], $middleTeam->matchesAsTeam1->pluck('id')->all());
+        $this->assertSame([$firstMatch->id], $middleTeam->matchesAsTeam2->pluck('id')->all());
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Models;
 
 use App\Models\Championship;
+use App\Models\ChampionshipMatch;
 use App\Models\Team;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
@@ -49,5 +50,16 @@ class ChampionshipTest extends TestCase
         $this->assertEqualsCanonicalizing([$firstTeam->id, $secondTeam->id], $teams->pluck('id')->all());
         $this->assertDatabaseHas('championship_team', ['championship_id' => $championship->id, 'team_id' => $firstTeam->id]);
         $this->assertDatabaseHas('championship_team', ['championship_id' => $championship->id, 'team_id' => $secondTeam->id]);
+    }
+
+    #[Test]
+    public function a_championship_returns_only_its_own_matches(): void
+    {
+        $match = ChampionshipMatch::factory()->create();
+        ChampionshipMatch::factory()->create();
+
+        $matches = $match->championship->matches;
+
+        $this->assertSame([$match->id], $matches->pluck('id')->all());
     }
 }
