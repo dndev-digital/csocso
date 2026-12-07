@@ -2,28 +2,43 @@
 
 namespace Tests\Feature;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class StackTest extends TestCase
 {
-    public function test_health_endpoint_returns_json(): void
+    #[Test]
+    public function health_endpoint_returns_json(): void
     {
         $this->get('/api/health')->assertOk()->assertExactJson(['status' => 'ok']);
     }
 
-    public function test_frontend_routes_serve_the_spa(): void
+    #[Test]
+    #[DataProvider('frontendPaths')]
+    public function frontend_routes_serve_the_spa(string $path): void
     {
         $this->withoutVite();
 
-        foreach (['/', '/championships/123'] as $path) {
-            $this->get($path)->assertOk()->assertViewIs('app')->assertSee('id="app"', false);
-        }
+        $this->get($path)->assertOk()->assertViewIs('app')->assertSee('id="app"', false);
     }
 
-    public function test_unknown_api_routes_return_json_instead_of_the_spa(): void
+    #[Test]
+    #[DataProvider('unknownApiPaths')]
+    public function unknown_api_routes_return_json_instead_of_the_spa(string $path): void
     {
-        foreach (['/api', '/api/missing', '/api/missing/nested'] as $path) {
-            $this->get($path)->assertNotFound()->assertHeader('Content-Type', 'application/json');
-        }
+        $this->get($path)->assertNotFound()->assertHeader('Content-Type', 'application/json');
+    }
+
+    /** @return array<string, array{string}> */
+    public static function frontendPaths(): array
+    {
+        return ['home' => ['/'], 'championship' => ['/championships/123']];
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unknownApiPaths(): array
+    {
+        return ['root' => ['/api'], 'missing' => ['/api/missing'], 'nested' => ['/api/missing/nested']];
     }
 }

@@ -1,12 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-# Run from the host using the project's existing PHP and Node containers.
-# composer quality: Pint checks, Larastan analysis, PHPUnit tests.
-# npm run quality: Prettier checks and Vue/TypeScript checks.
-# Formatting fixes: composer format (fpm84), npm run format (fpm85).
-: "${QUALITY_PROJECT_PATH:?Set QUALITY_PROJECT_PATH to the absolute project path inside the existing containers}"
-project_path=$QUALITY_PROJECT_PATH
-
-docker exec -w "$project_path" fpm84 composer quality
-docker exec -e npm_config_cache=/tmp/csocso-npm-cache -w "$project_path" fpm85 npm run quality
+docker compose exec -T app composer lint
+docker compose exec -T app composer analyse
+docker compose --profile test run --rm test
+docker compose run --rm node npm run quality
