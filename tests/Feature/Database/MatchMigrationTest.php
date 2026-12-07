@@ -100,7 +100,11 @@ class MatchMigrationTest extends TestCase
         [$championshipId, $team1Id, $team2Id] = $this->createParticipants();
 
         $this->expectException(QueryException::class);
-        $this->expectExceptionCode($sqlState);
+        if ($sqlState === self::SQLSTATE_INTEGRITY_CONSTRAINT_VIOLATION) {
+            $this->expectExceptionMessage('matches_result_check');
+        } else {
+            $this->expectExceptionCode($sqlState);
+        }
 
         $this->createMatch($championshipId, $team1Id, $team2Id, $goals1, $goals2, $playedAt);
     }
