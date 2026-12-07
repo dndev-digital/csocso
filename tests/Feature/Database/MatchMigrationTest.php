@@ -49,7 +49,7 @@ class MatchMigrationTest extends TestCase
 
     #[Test]
     #[DataProvider('validScores')]
-    public function completed_matches_accept_unequal_scores_from_zero_to_ten(int $goals1, int $goals2): void
+    public function completed_matches_require_a_winner_with_exactly_ten_goals(int $goals1, int $goals2): void
     {
         [$championshipId, $team1Id, $team2Id] = $this->createParticipants();
 
@@ -71,9 +71,6 @@ class MatchMigrationTest extends TestCase
             'second team wins with a shutout' => [0, 10],
             'first team wins a close match' => [10, 9],
             'second team wins a close match' => [9, 10],
-            'minimum first team winning score' => [1, 0],
-            'minimum second team winning score' => [0, 1],
-            'scores within the range' => [9, 8],
         ];
     }
 
@@ -113,6 +110,8 @@ class MatchMigrationTest extends TestCase
     public static function invalidResults(): array
     {
         return [
+            'first team below winning score' => [9, 8, self::PLAYED_AT, self::SQLSTATE_INTEGRITY_CONSTRAINT_VIOLATION],
+            'second team below winning score' => [0, 1, self::PLAYED_AT, self::SQLSTATE_INTEGRITY_CONSTRAINT_VIOLATION],
             'zero draw' => [0, 0, self::PLAYED_AT, self::SQLSTATE_INTEGRITY_CONSTRAINT_VIOLATION],
             'draw within range' => [5, 5, self::PLAYED_AT, self::SQLSTATE_INTEGRITY_CONSTRAINT_VIOLATION],
             'maximum draw' => [10, 10, self::PLAYED_AT, self::SQLSTATE_INTEGRITY_CONSTRAINT_VIOLATION],
