@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Championship;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
-use stdClass;
+use App\Models\ChampionshipMatch;
+use App\Models\Team;
+use Illuminate\Database\Eloquent\Builder;
 
 /** @phpstan-import-type Standing from ChampionshipStandingsService */
 class ChampionshipStandingsQuery
@@ -15,38 +15,40 @@ class ChampionshipStandingsQuery
     /** @return list<Standing> */
     public function totals(Championship $championship): array
     {
-        $playedMatches = DB::table('matches')->where('championship_id', $championship->id)->whereNotNull('played_at');
-        $firstTeam = (clone $playedMatches)->selectRaw(
-            'team1_id AS team_id, goals1 AS goals_for, goals2 AS goals_against, CASE WHEN goals1 > goals2 THEN 1 ELSE 0 END AS won',
-        );
-        $secondTeam = (clone $playedMatches)->selectRaw(
-            'team2_id AS team_id, goals2 AS goals_for, goals1 AS goals_against, CASE WHEN goals2 > goals1 THEN 1 ELSE 0 END AS won',
-        );
-        $totals = DB::query()->fromSub($firstTeam->unionAll($secondTeam), 'appearances')
-            ->select('team_id')
-            ->selectRaw('COUNT(*) AS played, SUM(won) AS wins, COUNT(*) - SUM(won) AS losses, SUM(won) AS points')
-            ->selectRaw('SUM(goals_for) AS goals_for, SUM(goals_against) AS goals_against')
-            ->groupBy('team_id');
+        $playedMatches = fn (Builder $query): Builder => $this->playedMatches($query, $championship);
 
-        return array_values(DB::table('championship_team AS participants')
-            ->join('teams', 'teams.id', '=', 'participants.team_id')
-            ->leftJoinSub($totals, 'totals', 'totals.team_id', '=', 'teams.id')
-            ->where('participants.championship_id', $championship->id)
-            ->select('teams.id AS team_id', 'teams.name AS team_name')
-            ->selectRaw('COALESCE(totals.played, 0) AS played, COALESCE(totals.wins, 0) AS wins, COALESCE(totals.losses, 0) AS losses')
-            ->selectRaw('COALESCE(totals.points, 0) AS points, COALESCE(totals.goals_for, 0) AS goals_for, COALESCE(totals.goals_against, 0) AS goals_against')
-            ->orderByDesc('points')->orderBy('teams.id')
-            ->get()->map(fn (stdClass $row): array => [
-                'rank' => 0,
-                'team_id' => (int) $row->team_id,
-                'team_name' => (string) $row->team_name,
-                'played' => (int) $row->played,
-                'wins' => (int) $row->wins,
-                'losses' => (int) $row->losses,
-                'points' => (int) $row->points,
-                'goals_for' => (int) $row->goals_for,
-                'goals_against' => (int) $row->goals_against,
-            ])->all());
+        $totals = $championship->teams()
+            ->select('teams.id', 'teams.name')
+            ->withCount([
+                'matchesAsTeam1 as team1_played' => $playedMatches,
+                'matchesAsTeam2 as team2_played' => $playedMatches,
+                'matchesAsTeam1 as team1_wins' => fn (Builder $query): Builder => $playedMatches($query)->whereColumn('goals1', '>', 'goals2'),
+                'matchesAsTeam2 as team2_wins' => fn (Builder $query): Builder => $playedMatches($query)->whereColumn('goals2', '>', 'goals1'),
+            ])
+            ->withSum(['matchesAsTeam1 as team1_goals_for' => $playedMatches], 'goals1')
+            ->withSum(['matchesAsTeam2 as team2_goals_for' => $playedMatches], 'goals2')
+            ->withSum(['matchesAsTeam1 as team1_goals_against' => $playedMatches], 'goals2')
+            ->withSum(['matchesAsTeam2 as team2_goals_against' => $playedMatches], 'goals1')
+            ->get()->map(function (Team $team): array {
+                $played = (int) $team->getAttribute('team1_played') + (int) $team->getAttribute('team2_played');
+                $wins = (int) $team->getAttribute('team1_wins') + (int) $team->getAttribute('team2_wins');
+
+                return [
+                    'rank' => 0,
+                    'team_id' => $team->id,
+                    'team_name' => $team->name,
+                    'played' => $played,
+                    'wins' => $wins,
+                    'losses' => $played - $wins,
+                    'points' => $wins,
+                    'goals_for' => (int) $team->getAttribute('team1_goals_for') + (int) $team->getAttribute('team2_goals_for'),
+                    'goals_against' => (int) $team->getAttribute('team1_goals_against') + (int) $team->getAttribute('team2_goals_against'),
+                ];
+            })->all();
+
+        usort($totals, fn (array $first, array $second): int => ($second['points'] <=> $first['points']) ?: ($first['team_id'] <=> $second['team_id']));
+
+        return $totals;
     }
 
     /**
@@ -67,8 +69,7 @@ class ChampionshipStandingsQuery
             return [];
         }
 
-        return array_values(DB::table('matches')
-            ->where('championship_id', $championship->id)->whereNotNull('played_at')
+        return $this->playedMatches(ChampionshipMatch::query(), $championship)
             ->where(function (Builder $query) use ($tiedGroups): void {
                 foreach ($tiedGroups as $ids) {
                     $query->orWhere(function (Builder $pair) use ($ids): void {
@@ -76,11 +77,19 @@ class ChampionshipStandingsQuery
                     });
                 }
             })
-            ->selectRaw('CASE WHEN goals1 > goals2 THEN team1_id ELSE team2_id END AS winner_id')
-            ->selectRaw('CASE WHEN goals1 > goals2 THEN team2_id ELSE team1_id END AS loser_id')
-            ->get()->map(fn (stdClass $row): array => [
-                'winner_id' => (int) $row->winner_id,
-                'loser_id' => (int) $row->loser_id,
-            ])->all());
+            ->get(['team1_id', 'team2_id', 'goals1', 'goals2'])
+            ->map(fn (ChampionshipMatch $match): array => [
+                'winner_id' => $match->goals1 > $match->goals2 ? $match->team1_id : $match->team2_id,
+                'loser_id' => $match->goals1 > $match->goals2 ? $match->team2_id : $match->team1_id,
+            ])->all();
+    }
+
+    /**
+     * @param  Builder<ChampionshipMatch>  $query
+     * @return Builder<ChampionshipMatch>
+     */
+    private function playedMatches(Builder $query, Championship $championship): Builder
+    {
+        return $query->where('championship_id', $championship->id)->whereNotNull('played_at');
     }
 }

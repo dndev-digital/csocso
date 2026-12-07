@@ -10,6 +10,7 @@ use App\Models\Team;
 use App\Services\ChampionshipStandingsQuery;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class ChampionshipStandingsApiTest extends TestCase
@@ -62,6 +63,56 @@ class ChampionshipStandingsApiTest extends TestCase
     }
 
     #[Test]
+    public function totals_combine_wins_losses_and_goals_from_both_match_positions(): void
+    {
+        $championship = $this->championshipWithTeams(5);
+        [$first, $second, $third, $fourth, $fifth] = $championship->teams()->orderBy('teams.id')->pluck('teams.id')->all();
+        foreach ([[$first, $third, 3, 10], [$second, $third, 10, 4], [$third, $fourth, 10, 6], [$third, $fifth, 7, 10]] as [$team1, $team2, $goals1, $goals2]) {
+            ChampionshipMatch::factory()->for($championship)->played()->create([
+                'team1_id' => $team1, 'team2_id' => $team2, 'goals1' => $goals1, 'goals2' => $goals2,
+            ]);
+        }
+        $otherChampionship = Championship::factory()->create();
+        $otherChampionship->teams()->attach([$first, $third, $fourth]);
+        ChampionshipMatch::factory()->for($otherChampionship)->played()->create(['team1_id' => $first, 'team2_id' => $third, 'goals1' => 10, 'goals2' => 0]);
+        ChampionshipMatch::factory()->for($otherChampionship)->played()->create(['team1_id' => $third, 'team2_id' => $fourth, 'goals1' => 0, 'goals2' => 10]);
+
+        $response = $this->getJson('/api/v1/championships/'.$championship->id.'/standings')->assertOk();
+
+        $this->assertSame([
+            'rank' => 1, 'team' => ['id' => $third, 'name' => Team::findOrFail($third)->name],
+            'played' => 4, 'wins' => 2, 'losses' => 2, 'points' => 2, 'goals_for' => 31, 'goals_against' => 29,
+        ], $response->json('data.0'));
+    }
+
+    #[Test]
+    #[TestWith([2])]
+    #[TestWith([6])]
+    public function totals_load_all_participants_in_one_query(int $teamCount): void
+    {
+        $championship = $this->championshipWithTeams($teamCount);
+
+        $this->expectsDatabaseQueryCount(1);
+        $totals = (new ChampionshipStandingsQuery)->totals($championship);
+
+        $this->assertCount($teamCount, $totals);
+    }
+
+    #[Test]
+    public function head_to_head_skips_the_database_without_positive_points_ties(): void
+    {
+        $championship = $this->championshipWithTeams(3);
+        [$first, $second] = $championship->teams()->orderBy('teams.id')->pluck('teams.id')->all();
+        ChampionshipMatch::factory()->for($championship)->played()->create(['team1_id' => $first, 'team2_id' => $second]);
+        $query = new ChampionshipStandingsQuery;
+        $totals = $query->totals($championship);
+
+        $this->expectsDatabaseQueryCount(0);
+
+        $this->assertSame([], $query->headToHead($championship, $totals));
+    }
+
+    #[Test]
     public function recording_a_result_immediately_updates_the_standings(): void
     {
         $match = ChampionshipMatch::factory()->create();
@@ -104,6 +155,24 @@ class ChampionshipStandingsApiTest extends TestCase
             ->assertJsonPath('data.0.goals_for', 22)->assertJsonPath('data.0.goals_against', 14)
             ->assertJsonPath('data.1.team.id', $b)->assertJsonPath('data.2.team.id', $c)
             ->assertJsonPath('data.3.team.id', $d);
+    }
+
+    #[Test]
+    public function head_to_head_excludes_pending_matches_and_results_from_other_championships(): void
+    {
+        $championship = $this->championshipWithTeams(4);
+        [$first, $second, $third, $fourth] = $championship->teams()->orderBy('teams.id')->pluck('teams.id')->all();
+        ChampionshipMatch::factory()->for($championship)->played()->create(['team1_id' => $first, 'team2_id' => $third]);
+        ChampionshipMatch::factory()->for($championship)->played()->create(['team1_id' => $second, 'team2_id' => $fourth]);
+        ChampionshipMatch::factory()->for($championship)->create(['team1_id' => $first, 'team2_id' => $second]);
+        $otherChampionship = Championship::factory()->create();
+        $otherChampionship->teams()->attach([$first, $second]);
+        ChampionshipMatch::factory()->for($otherChampionship)->played()->create(['team1_id' => $first, 'team2_id' => $second, 'goals1' => 2, 'goals2' => 10]);
+        $query = new ChampionshipStandingsQuery;
+
+        $outcomes = $query->headToHead($championship, $query->totals($championship));
+
+        $this->assertSame([], $outcomes);
     }
 
     #[Test]
