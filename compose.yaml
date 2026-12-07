@@ -74,6 +74,48 @@ services:
       mysql-test:
         condition: service_healthy
     command: [php, artisan, test, --compact]
+  mysql-e2e:
+    image: mysql:8.4
+    profiles: [e2e]
+    stop_grace_period: 3s
+    environment:
+      MYSQL_DATABASE: csocso_e2e
+      MYSQL_USER: csocso_e2e
+      MYSQL_PASSWORD: e2e_local
+      MYSQL_ROOT_PASSWORD: e2e_root_local
+    tmpfs: [/var/lib/mysql]
+    networks: [application]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -u$$MYSQL_USER $$MYSQL_DATABASE -e "SELECT 1" >/dev/null 2>&1']
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  e2e-app:
+    <<: *php
+    profiles: [e2e]
+    stop_grace_period: 3s
+    environment:
+      APP_ENV: testing
+      APP_DEBUG: "true"
+      APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      APP_URL: http://127.0.0.1:8123
+      APP_CONFIG_CACHE: /tmp/csocso-e2e-config.php
+      DB_CONNECTION: mysql
+      DB_HOST: mysql-e2e
+      DB_PORT: "3306"
+      DB_DATABASE: csocso_e2e
+      DB_USERNAME: csocso_e2e
+      DB_PASSWORD: e2e_local
+      DB_URL: ""
+      DB_SOCKET: ""
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    ports: ["127.0.0.1:8123:8000"]
+    depends_on:
+      mysql-e2e:
+        condition: service_healthy
+    command: [php, artisan, serve, --host=0.0.0.0, --port=8000, --no-reload, --no-interaction]
   node:
     image: node:22-bookworm-slim
     profiles: [tools]
